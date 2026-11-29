@@ -1,0 +1,112 @@
+﻿CREATE TABLE shifts (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    is_active BOOLEAN DEFAULT FALSE
+);
+COMMENT ON TABLE shifts IS 'Смены лагеря';
+
+-- 2. Пользователи (сотрудники)
+CREATE TABLE users (
+    id SERIAL PRIMARY KEY,
+    full_name VARCHAR(200) NOT NULL,
+    position VARCHAR(100),
+    role VARCHAR(50) NOT NULL,       -- admin, teacher, org, viewer
+    email VARCHAR(100),
+    phone VARCHAR(20),
+    password_hash VARCHAR(255),
+    created_at TIMESTAMP DEFAULT NOW()
+);
+COMMENT ON TABLE users IS 'Сотрудники и их учётные записи';
+
+-- 3. Дети
+CREATE TABLE children (
+    id SERIAL PRIMARY KEY,
+    full_name VARCHAR(200) NOT NULL,
+    birth_date DATE,
+    parent_phone VARCHAR(20),
+    parent_name VARCHAR(200),
+    medical_notes TEXT,
+    shift_id INTEGER NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+    arrival_date DATE,
+    departure_date DATE,
+    status VARCHAR(20) DEFAULT 'active'   -- active / left
+);
+COMMENT ON TABLE children IS 'Воспитанники лагеря';
+
+-- 4. Отряды
+CREATE TABLE groups (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(50) NOT NULL,
+    shift_id INTEGER NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+    age_range VARCHAR(50)
+);
+COMMENT ON TABLE groups IS 'Отряды внутри смены';
+
+-- 5. Членство в отряде (связь дети-отряды)
+CREATE TABLE group_memberships (
+    id SERIAL PRIMARY KEY,
+    child_id INTEGER NOT NULL UNIQUE REFERENCES children(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE
+);
+COMMENT ON TABLE group_memberships IS 'Какой ребёнок в каком отряде (1 ребёнок → 1 отряд)';
+
+-- 6. Сотрудники отряда (связь пользователи-отряды)
+CREATE TABLE group_staff (
+    id SERIAL PRIMARY KEY,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
+);
+COMMENT ON TABLE group_staff IS 'Какие сотрудники закреплены за отрядом';
+
+-- 7. Режимные моменты (повторяющиеся события дня)
+CREATE TABLE routine_events (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    time TIME NOT NULL,
+    shift_id INTEGER NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+    order_index INTEGER
+);
+COMMENT ON TABLE routine_events IS 'Ежедневные режимные точки (подъём, завтрак и т.д.)';
+
+-- 8. Мероприятия (разовые события)
+CREATE TABLE activities (
+    id SERIAL PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    type VARCHAR(50),              -- спорт, творчество, экскурсия
+    date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    location VARCHAR(100),
+    shift_id INTEGER NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+COMMENT ON TABLE activities IS 'Разовые мероприятия (конкурсы, дискотеки, экскурсии)';
+
+-- 9. Участники мероприятия (какие отряды приглашены)
+CREATE TABLE activity_participants (
+    id SERIAL PRIMARY KEY,
+    activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE
+);
+COMMENT ON TABLE activity_participants IS 'Список отрядов, участвующих в мероприятии';
+
+-- 10. Посещаемость (отметки участия для каждого ребёнка)
+CREATE TABLE attendance (
+    id SERIAL PRIMARY KEY,
+    child_id INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+    activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    participated BOOLEAN DEFAULT FALSE,
+    marked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    marked_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(child_id, activity_id)
+);
+COMMENT ON TABLE attendance IS 'Факт участия конкретного ребёнка в мероприятии';
+
+-- Индексы для ускорения запросов
+CREATE INDEX idx_children_shift ON children(shift_id);
+CREATE INDEX idx_groups_shift ON groups(shift_id);
+CREATE INDEX idx_activities_date ON activities(date);
+CREATE INDEX idx_activities_shift ON activities(shift_id);
+CREATE INDEX idx_attendance_child ON attendance(child_id);
+CREATE INDEX idx_attendance_activity ON attendance(activity_id);
